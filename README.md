@@ -108,28 +108,58 @@ model.fit(
 
 ### U-Net Architecture Diagram
 
+```mermaid
+flowchart TB
+    IN["Input<br/>512×512×3"]
+
+    subgraph ENC["Encoder (Contracting Path)"]
+        direction TB
+        E1["Conv 3×3 ×2 + BN<br/>64 filters<br/>512×512×64"]
+        P1["MaxPool 2×2 + Dropout 0.2<br/>256×256×64"]
+        E2["Conv 3×3 ×2 + BN<br/>128 filters<br/>256×256×128"]
+        P2["MaxPool 2×2 + Dropout 0.2<br/>128×128×128"]
+        E3["Conv 3×3 ×2 + BN<br/>256 filters<br/>128×128×256"]
+        P3["MaxPool 2×2 + Dropout 0.2<br/>64×64×256"]
+        E4["Conv 3×3 ×2 + BN<br/>512 filters<br/>64×64×512"]
+        P4["MaxPool 2×2 + Dropout 0.2<br/>32×32×512"]
+        E1 --> P1 --> E2 --> P2 --> E3 --> P3 --> E4 --> P4
+    end
+
+    BN5["Bottleneck<br/>Conv 3×3 ×2 + BN, 1024 filters<br/>32×32×1024"]
+
+    subgraph DEC["Decoder (Expanding Path)"]
+        direction TB
+        U1["UpSample 2×2 + Dropout 0.2<br/>Concat → 64×64×1536<br/>Conv 3×3 ×2 + BN, 512 filters"]
+        U2["UpSample 2×2 + Dropout 0.2<br/>Concat → 128×128×768<br/>Conv 3×3 ×2 + BN, 256 filters"]
+        U3["UpSample 2×2 + Dropout 0.2<br/>Concat → 256×256×384<br/>Conv 3×3 ×2 + BN, 128 filters"]
+        U4["UpSample 2×2 + Dropout 0.2<br/>Concat → 512×512×192<br/>Conv 3×3 ×2 + BN, 64 filters"]
+        U1 --> U2 --> U3 --> U4
+    end
+
+    OUT["Output<br/>Conv 3×3, softmax<br/>512×512×num_classes"]
+
+    IN --> E1
+    P4 --> BN5 --> U1
+    U4 --> OUT
+
+    %% Skip connections
+    E4 -. "skip" .-> U1
+    E3 -. "skip" .-> U2
+    E2 -. "skip" .-> U3
+    E1 -. "skip" .-> U4
 ```
-┌─────────────────────────────────────────────────────┐
-│                    ENCODER                          │
-│  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐        │
-│  │3 │→│64│→│128│→│256│→│512│→│1024│→│1024│→│   │    │
-│  └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘        │
-│     ↓    ↓    ↓    ↓    ↓    ↓    ↓    ↓           │
-│  [S1] [S2] [S3] [S4] [S5] [S6] (deepest)          │
-│     ↑    ↑    ↑    ↑    ↑    ↑                     │
-│  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐        │
-│  │128│→│256│→│512│→│1024│→│1024│→│ 512│→│ 256│→│   │    │
-│  └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘        │
-│     ↑    ↑    ↑    ↑    ↑    ↑                     │
-│  [S1] [S2] [S3] [S4] [S5] [S6] (shallowest)       │
-│     ↓    ↓    ↓    ↓    ↓    ↓                     │
-│  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐        │
-│  │128│→│256│→│512│→│1024│→│1024│→│ 512│→│ 256│→│   │    │
-│  └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘        │
-│     ↓    ↓    ↓    ↓    ↓    ↓                     │
-│  [S1] [S2] [S3] [S4] [S5] [S6] (output)           │
-└─────────────────────────────────────────────────────┘
-```
+| Stage        | Resolution | Channels (out) | Notes                          |
+|--------------|-----------:|---------------:|--------------------------------|
+| Encoder 1    | 512×512    | 64             | skip → Decoder 4               |
+| Encoder 2    | 256×256    | 128            | skip → Decoder 3               |
+| Encoder 3    | 128×128    | 256            | skip → Decoder 2               |
+| Encoder 4    | 64×64      | 512            | skip → Decoder 1               |
+| Bottleneck   | 32×32      | 1024           |                                |
+| Decoder 1    | 64×64      | 512            | concat with Encoder 4 (1536 in)|
+| Decoder 2    | 128×128    | 256            | concat with Encoder 3 (768 in) |
+| Decoder 3    | 256×256    | 128            | concat with Encoder 2 (384 in) |
+| Decoder 4    | 512×512    | 64             | concat with Encoder 1 (192 in) |
+| Output       | 512×512    | num_classes    | softmax                        |
 
 **Layers:**
 - **Encoder**: Conv(64→1024) + BN + ReLU → MaxPool(2×2), repeated 5 times
@@ -137,10 +167,6 @@ model.fit(
 - **Output**: Conv(128) → Conv(15) with softmax activation
 
 **Input:** 512×512 RGB image → **Output:** 512×512 per-pixel class probabilities (15 classes)
-
----
-
-## Results
 
 ---
 
